@@ -88,6 +88,9 @@ desktop.ini
 *.pid
 *.seed
 
+# 同步失败恢复持久化数据（每笔受理结果与回滚凭证，仅本地运行期生成）
+backend/app/recovery/data/
+
 # BEGIN LOCAL BUILD EXCLUSIONS
 **/.git/**
 **/.hg/**

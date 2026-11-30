@@ -36,3 +36,13 @@ export type OverviewResult = {
   cards: { label: string; value: number }[]
   modules: { name: string; created: number; pending: number; abnormal: number }[]
 }
+
+export type RecoveryResult = {
+  ok: boolean
+  reason?: string
+  code?: string
+  message?: string
+  batch?: EntryRow
+  batches?: EntryRow[]
+  [field: string]: unknown
+}

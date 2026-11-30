@@ -3,5 +3,8 @@ from __future__ import annotations
 
 from app.routers import resource
 from app.routers import cross_module
+from app.routers import recovery
 
-ROUTERS = [resource, cross_module]
+# recovery 含 /api/recovery/... 固定前缀，必须排在通用资源路由 /api/{module} 之前，
+# 否则固定路径会被动态路径抢先匹配。
+ROUTERS = [recovery, cross_module, resource]

@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.services import RECOVERY_SERVICE
 from app.store import store
 
 app = FastAPI(title="航空气象情报协作台", version="1.0.0")
@@ -32,6 +33,12 @@ def health() -> dict[str, object]:
 def overview() -> dict[str, object]:
     """运营概览：把各业务模块的待处理量汇总成看板卡片。"""
     return store.overview()
+
+
+@app.on_event("startup")
+def restore_recovery_state() -> None:
+    """重启后凭持久化凭证恢复回滚结论，保证集成页与同步恢复判断一致。"""
+    RECOVERY_SERVICE.restore_on_startup()
 
 
 # 资源路由含 /api/{module}，必须放在 health / overview 之后注册，

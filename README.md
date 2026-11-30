@@ -16,11 +16,53 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/recovery.py  同步失败恢复（发运批/凭证/回滚协同）接口
+│   ├── app/recovery/store.py    受理结果与回滚结论的持久化仓库（原子落盘）
+│   ├── app/services/recovery.py 同步恢复领域服务（幂等重试、竞态裁决、重启续办）
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/store.py          内存数据仓库与示例数据
+│   └── tests/                标准库 unittest 回归测试
 ├── .gitignore
 └── docker-compose.yml
+```
+
+## 同步失败恢复（系统集成 ↔ 数据同步）
+
+系统集成回滚下线与数据同步重试可能在途冲突，恢复子系统把**每笔观测受理结果**与
+**集成回滚结论**都持久化到 `app/recovery/data/recovery.json`（可用环境变量
+`INTEGRATION_RECOVERY_DIR` 指定独立目录），重启后凭同步恢复凭证找回队列处理位置与上次结果。
+
+关键规则：
+
+- 每笔观测受理（含「确认接收前中断」的待确认）即时落盘，每条观测只保留一份处理结果；
+- 同批重试幂等：已交付的观测标记「重复已受理」，不重复受理；
+- 负责人回滚与接班人同批重试在途时，以先落盘的回滚阶段裁决：
+  - **回滚中**：旧目标仍可补投，未完成观测继续交付；
+  - **已下线**：在途旧批终止，未完成观测登记「待续办」并交回后续安排，
+    结论绝不误记到替换配置；
+- 回滚开始后即暂停开立新批次，回滚完成后彻底禁止；替换配置须「已上线」才能承接新单；
+- 进程启动时自动把持久化的回滚结论恢复到内存集成表，集成页结论与续办判断保持一致。
+
+主要接口（前缀 `/api/recovery`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/batches` | 开立发运批（回滚中/已下线配置会被拒绝） |
+| GET | `/batches` | 查回全部持久化发运批，可按 `integration_id` 过滤 |
+| GET | `/batches/by-token/{凭证}` | 凭凭证找回队列位置与每笔上次结果 |
+| POST | `/batches/by-token/{凭证}/observations` | 单笔受理，`interrupt=true` 模拟确认前中断 |
+| POST | `/batches/by-token/{凭证}/retry` | 同批恢复重试（幂等，含回滚竞态裁决） |
+| POST | `/batches/by-token/{凭证}/resume` | 数据同步重入原批，判断续办/结束并对齐下线结论 |
+| POST | `/integrations/{id}/rollback` | 发起回滚（进入回滚中） |
+| POST | `/integrations/{id}/rollback/complete` | 完成回滚（下线，终止在途旧批） |
+| GET | `/integrations/{id}/lifecycle` | 回查持久化回滚结论 |
+| GET | `/integrations/{id}/replacement-status` | 替换配置是否可接新单 |
+
+回归测试（仅用标准库，无需额外依赖）：
+
+```bash
+cd backend && .venv/bin/python -m unittest discover -s tests -v
 ```
 
 ## 启动

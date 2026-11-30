@@ -1,6 +1,7 @@
 """领域服务注册表：通用资源路由按模块 key 分派到独立业务服务。"""
 from __future__ import annotations
 
+from app.recovery.store import RecoveryStore
 from app.services.base import BaseModuleService
 from app.services.station import StationService
 from app.services.observation import ObservationService
@@ -21,7 +22,12 @@ from app.services.notification import NotificationService
 from app.services.training import TrainingService
 from app.services.regulation import RegulationService
 from app.services.integration import IntegrationService
+from app.services.recovery import SyncRecoveryService
 from app.services.review_cycle import ReviewCycleService
+
+# 全进程共享同一份持久化恢复仓库，集成服务与恢复路由看到的回滚结论/发运批完全一致。
+RECOVERY_STORE = RecoveryStore()
+RECOVERY_SERVICE = SyncRecoveryService(RECOVERY_STORE)
 
 SERVICES: dict[str, BaseModuleService] = {
     "station": StationService(),
@@ -42,7 +48,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "notification": NotificationService(),
     "training": TrainingService(),
     "regulation": RegulationService(),
-    "integration": IntegrationService(),
+    "integration": IntegrationService(RECOVERY_STORE),
     "review_cycle": ReviewCycleService(),
 }
 
